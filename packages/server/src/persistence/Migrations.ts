@@ -23,6 +23,7 @@ import CardCredit from './Migrations/0020_card_credit.ts'
 import CardBills from './Migrations/0021_card_bills.ts'
 import EntryOneOffs from './Migrations/0022_entry_one_offs.ts'
 import CategoryCaps from './Migrations/0023_category_caps.ts'
+import PayeeNames from './Migrations/0024_payee_names.ts'
 
 // Keys are `<id>_<name>`; each migration runs once, in id order. Import every
 // migration statically so the server never depends on files beside the bundle.
@@ -51,6 +52,7 @@ export const migrations = {
   '0021_card_bills': CardBills,
   '0022_entry_one_offs': EntryOneOffs,
   '0023_category_caps': CategoryCaps,
+  '0024_payee_names': PayeeNames,
 }
 
 // The generic migrator, so the same migrations run on any SQLite client.

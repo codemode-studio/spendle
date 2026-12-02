@@ -15,7 +15,7 @@ export const ManualHandlers = HttpApiBuilder.group(
     const notes = yield* Notes
     // A typed-in change resolves its entry in the request; its category and
     // pairs are rebuilt in reactors, so it answers once those show it too.
-    // Notes and one-off marks are stored as they are.
+    // Notes, one-off marks and payee names are stored as they are.
     const settle = settled(yield* Reactors)
     return handlers.handleAll({
       createTransaction: ({ payload }) => {
@@ -46,6 +46,10 @@ export const ManualHandlers = HttpApiBuilder.group(
         notes
           .setOneOff(params.entryId, payload.oneOff)
           .pipe(respond('manual.setOneOff')),
+      setPayee: ({ params, payload }) =>
+        notes
+          .setPayee(params.entryId, payload.name)
+          .pipe(respond('manual.setPayee')),
     })
   }),
 )

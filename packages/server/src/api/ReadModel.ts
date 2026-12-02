@@ -6,6 +6,7 @@ import * as Schema from 'effect/Schema'
 import * as SqlClient from 'effect/sql/SqlClient'
 import * as SqlSchema from 'effect/sql/SqlSchema'
 
+import { merchantSignature } from '../categories/Patterns.ts'
 import type { Account } from '../ledger/Accounts.ts'
 import { entryNotes, entryOneOffs } from '../ledger/Notes.ts'
 import { inChunks } from '../persistence/Chunks.ts'
@@ -56,7 +57,11 @@ const EntryRow = Schema.Struct({
   manualId: Schema.NullOr(Schema.String),
 })
 
-const toEntry = (row: typeof EntryRow.Type, rates: RateTable): Entry => ({
+const toEntry = (
+  row: typeof EntryRow.Type,
+  rates: RateTable,
+  payees: ReadonlyMap<string, string>,
+): Entry => ({
   id: row.id,
   accountId: row.accountId,
   bookedOn: row.bookedOn,
@@ -76,6 +81,7 @@ const toEntry = (row: typeof EntryRow.Type, rates: RateTable): Entry => ({
           excludedFromSpending: row.excludedFromSpending ?? false,
         },
   note: row.note,
+  payee: payees.get(merchantSignature(row.description)) ?? null,
   oneOff: row.oneOff,
   manualId: row.manualId,
   converted:
@@ -121,14 +127,26 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const exchangeRates = yield* ExchangeRates
 
-  /** Entries with their amount in reais when they are in another currency. */
+  const findPayees = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Schema.Struct({ signature: Schema.String, name: Schema.String }),
+    execute: () => sql`SELECT signature, name FROM payee_names`,
+  })
+
+  /**
+   * Entries with the person's name for their merchant, and their amount in
+   * reais when they are in another currency.
+   */
   const toEntries = (rows: ReadonlyArray<typeof EntryRow.Type>) =>
-    Effect.map(
-      exchangeRates.table(
+    Effect.gen(function* () {
+      const rates = yield* exchangeRates.table(
         rows.map((row) => ({ currency: row.currency, from: row.bookedOn })),
-      ),
-      (rates) => rows.map((row) => toEntry(row, rates)),
-    )
+      )
+      const payees = new Map(
+        (yield* findPayees(undefined)).map((row) => [row.signature, row.name]),
+      )
+      return rows.map((row) => toEntry(row, rates, payees))
+    })
 
   // Per account and kind, the latest report still standing: each source's
   // latest report of a day, unless a later read withdrew it.

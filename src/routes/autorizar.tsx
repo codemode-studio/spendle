@@ -180,8 +180,8 @@ function ConsentPage() {
               {asksToWrite && allowWrite ? (
                 <li className="flex items-start gap-3">
                   <PencilLine className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                  Alterar categorias, notas, regras, tetos e recorrências quando
-                  você pedir
+                  Alterar categorias, notas, regras, nomes, plano e recorrências
+                  quando você pedir
                 </li>
               ) : (
                 <li className="flex items-start gap-3">

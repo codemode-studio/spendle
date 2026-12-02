@@ -61,6 +61,8 @@ const reasonMessages: Record<string, string | undefined> = {
   pattern_not_found: 'Padrão não encontrado. Recarregue a página.',
   pattern_taken: 'Já existe um padrão igual para essa direção.',
   invalid_pattern: 'Padrão inválido: use ao menos 3 caracteres.',
+  no_merchant:
+    'A descrição desse lançamento não tem um estabelecimento para nomear.',
   no_prefix_candidate: 'Esse padrão não tem um prefixo de agregador.',
   protected_category: 'Categoria protegida: não pode ser alterada.',
   system_category: 'Categoria de sistema: não pode ser alterada.',

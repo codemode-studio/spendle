@@ -143,6 +143,47 @@ describe('categories API', () => {
     }).pipe(Effect.provide(apiTest())),
   )
 
+  it.effect('decides several entries at once, or none of them', () =>
+    Effect.gen(function* () {
+      const { client, later, earlier } = yield* bakery
+      const decideMany = (entryIds: Array<string>, categoryId: string) =>
+        client.categoryDecisions.decideMany({
+          payload: { entryIds, categoryId, learn: false },
+        })
+      const categoryOf = (entryId: string) =>
+        client.categoryDecisions
+          .explain({ params: { entryId } })
+          .pipe(Effect.map((explained) => explained.categoryId))
+      const unknownEntry = yield* decideMany(
+        [later.id, 'missing'],
+        'groceries',
+      ).pipe(Effect.flip)
+      const untouched = yield* categoryOf(later.id)
+      const unknownCategory = yield* decideMany([later.id], 'nope').pipe(
+        Effect.flip,
+      )
+      yield* decideMany([later.id, earlier.id], 'groceries')
+      const patterns = yield* client.categoryStore.patterns()
+
+      assert.deepStrictEqual(
+        {
+          unknownEntry: reasonOf(unknownEntry),
+          untouched,
+          unknownCategory: reasonOf(unknownCategory),
+          decided: [yield* categoryOf(later.id), yield* categoryOf(earlier.id)],
+          learned: patterns.length,
+        },
+        {
+          unknownEntry: ['NotFound', 'entry_not_found'],
+          untouched: null,
+          unknownCategory: ['NotFound', 'category_not_found'],
+          decided: ['groceries', 'groceries'],
+          learned: 0,
+        },
+      )
+    }).pipe(Effect.provide(apiTest())),
+  )
+
   it.effect('previews a store edit before applying it to history', () =>
     Effect.gen(function* () {
       const { client, later, earlier } = yield* bakery

@@ -391,6 +391,77 @@ describe('manual entries API', () => {
   )
 
   it.effect(
+    'names every movement of a merchant with the person’s payee name',
+    () =>
+      Effect.gen(function* () {
+        const { client, account } = yield* checking
+        const typed = (bookedOn: string, description: string) =>
+          client.manual.createTransaction({
+            payload: {
+              accountId: account.id,
+              bookedOn,
+              amountCents: -12_000,
+              description,
+            },
+          })
+        const first = yield* typed(
+          '2026-09-03',
+          'PIX ENVIADO 03/09 JOAO P SILVA',
+        )
+        yield* typed('2026-10-03', 'PIX ENVIADO 03/10 JOAO P SILVA')
+        yield* typed('2026-10-04', 'Padaria Real')
+        const short = yield* typed('2026-10-05', 'COMPRA C6')
+        const payees = () =>
+          client.entries
+            .list({ query: { accountId: account.id } })
+            .pipe(
+              Effect.map(({ entries }) =>
+                entries.map((entry) => [entry.description, entry.payee]),
+              ),
+            )
+        const named = yield* client.manual.setPayee({
+          params: { entryId: first.entryId! },
+          payload: { name: '  Diarista João  ' },
+        })
+        const shortName = yield* client.manual.setPayee({
+          params: { entryId: short.entryId! },
+          payload: { name: 'Banco C6' },
+        })
+        const shown = yield* payees()
+        yield* client.manual.setPayee({
+          params: { entryId: first.entryId! },
+          payload: { name: null },
+        })
+        const cleared = yield* payees()
+        const missing = yield* client.manual
+          .setPayee({ params: { entryId: 'nope' }, payload: { name: 'x' } })
+          .pipe(Effect.flip)
+        assert.deepStrictEqual(
+          {
+            named: [named.payee, shortName.payee],
+            shown,
+            cleared: cleared.map(([, payee]) => payee),
+            missing: [
+              missing._tag,
+              'reason' in missing ? missing.reason : null,
+            ],
+          },
+          {
+            named: ['Diarista João', 'Banco C6'],
+            shown: [
+              ['COMPRA C6', 'Banco C6'],
+              ['Padaria Real', null],
+              ['PIX ENVIADO 03/10 JOAO P SILVA', 'Diarista João'],
+              ['PIX ENVIADO 03/09 JOAO P SILVA', 'Diarista João'],
+            ],
+            cleared: ['Banco C6', null, null, null],
+            missing: ['NotFound', 'entry_not_found'],
+          },
+        )
+      }).pipe(Effect.provide(apiTest())),
+  )
+
+  it.effect(
     'checks an informed balance in the proof, and stops when the person withdraws it',
     () =>
       Effect.gen(function* () {
