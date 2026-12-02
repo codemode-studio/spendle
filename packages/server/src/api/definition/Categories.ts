@@ -1,6 +1,7 @@
 import * as Schema from 'effect/Schema'
 import * as HttpApiEndpoint from 'effect/http-api/HttpApiEndpoint'
 import * as HttpApiGroup from 'effect/http-api/HttpApiGroup'
+import * as HttpApiSchema from 'effect/http-api/HttpApiSchema'
 
 import {
   CategoryExplanation,
@@ -233,6 +234,23 @@ export class CategoryDecisionsApi extends HttpApiGroup.make('categoryDecisions')
         learn: Schema.optional(Schema.Boolean),
       }),
       success: CategoryExplanation,
+      error: EndpointErrors,
+    }),
+    HttpApiEndpoint.post('decideMany', '/category-decisions', {
+      /**
+       * The person's category for several entries at once, as `decide`
+       * sets it for one. All of them are decided or, when an entry or the
+       * category is unknown, none.
+       */
+      payload: Schema.Struct({
+        entryIds: Schema.Array(Schema.String).check(
+          Schema.isMinLength(1),
+          Schema.isMaxLength(500),
+        ),
+        categoryId: Schema.String,
+        learn: Schema.optional(Schema.Boolean),
+      }),
+      success: HttpApiSchema.NoContent,
       error: EndpointErrors,
     }),
     HttpApiEndpoint.post('confirm', '/entries/:entryId/category/confirm', {

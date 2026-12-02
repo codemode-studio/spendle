@@ -124,6 +124,13 @@ export const CategoryDecisionsHandlers = HttpApiBuilder.group(
             ...(payload.learn === undefined ? {} : { learn: payload.learn }),
           })
           .pipe(then(params.entryId), respond('categoryDecisions.decide')),
+      decideMany: ({ payload }) =>
+        settle(
+          categorizer.decideMany(payload.entryIds, payload.categoryId, {
+            origin: 'transaction_list',
+            ...(payload.learn === undefined ? {} : { learn: payload.learn }),
+          }),
+        ).pipe(Effect.asVoid, respond('categoryDecisions.decideMany')),
       confirm: ({ params }) =>
         categorizer
           .confirm(params.entryId)

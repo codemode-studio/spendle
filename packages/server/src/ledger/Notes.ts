@@ -8,13 +8,23 @@ import * as Schema from 'effect/Schema'
 import * as SqlClient from 'effect/sql/SqlClient'
 import * as SqlSchema from 'effect/sql/SqlSchema'
 
+import {
+  isValidKnowledgePattern,
+  merchantSignature,
+} from '../categories/Patterns.ts'
 import { addEndpoints, covering, holders } from './Followed.ts'
 
 /** A note is free text the person writes; blank clears it. */
 export const maxNoteLength = 500
+export const maxPayeeLength = 80
 
 export class NotesError extends Schema.TaggedError<NotesError>()('NotesError', {
-  reason: Schema.Literals(['entry_not_found', 'note_too_long']),
+  reason: Schema.Literals([
+    'entry_not_found',
+    'note_too_long',
+    'payee_too_long',
+    'no_merchant',
+  ]),
   entryId: Schema.String,
 }) {
   override get message(): string {
@@ -64,8 +74,9 @@ const make = Effect.gen(function* () {
 
   const entryExists = SqlSchema.findOneOption({
     Request: Schema.String,
-    Result: Schema.Struct({ id: Schema.String }),
-    execute: (id) => sql`SELECT id FROM ledger_entries WHERE id = ${id}`,
+    Result: Schema.Struct({ id: Schema.String, description: Schema.String }),
+    execute: (id) =>
+      sql`SELECT id, description FROM ledger_entries WHERE id = ${id}`,
   })
 
   /**
@@ -163,12 +174,42 @@ const make = Effect.gen(function* () {
     return { entryId, oneOff }
   })
 
-  return { set, of, setOneOff }
+  /**
+   * The person's readable name for the entry's merchant, or null to clear
+   * it. It names every movement whose description has the same merchant
+   * signature, so it follows the merchant rather than the entry.
+   */
+  const setPayee = Effect.fn('Notes.setPayee')(function* (
+    entryId: string,
+    name: string | null,
+  ) {
+    const text = name?.trim() ?? ''
+    if (text.length > maxPayeeLength)
+      return yield* new NotesError({ reason: 'payee_too_long', entryId })
+    const found = yield* entryExists(entryId)
+    if (Option.isNone(found))
+      return yield* new NotesError({ reason: 'entry_not_found', entryId })
+    const signature = merchantSignature(found.value.description)
+    if (!isValidKnowledgePattern(signature))
+      return yield* new NotesError({ reason: 'no_merchant', entryId })
+    if (text === '')
+      yield* sql`DELETE FROM payee_names WHERE signature = ${signature}`
+    else
+      yield* sql`
+        INSERT INTO payee_names (signature, name, named_at)
+        VALUES (${signature}, ${text}, ${DateTime.formatIso(yield* DateTime.now)})
+        ON CONFLICT (signature) DO UPDATE SET name = excluded.name,
+          named_at = excluded.named_at
+      `
+    return { entryId, payee: text === '' ? null : text }
+  })
+
+  return { set, of, setOneOff, setPayee }
 })
 
 /**
- * Writes the person's annotations on entries, notes and one-off marks;
- * reads join them in `api/ReadModel.ts`.
+ * Writes the person's annotations on entries, notes, one-off marks and
+ * payee names; reads join them in `api/ReadModel.ts`.
  */
 export class Notes extends Context.Service<
   Notes,

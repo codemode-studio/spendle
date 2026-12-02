@@ -540,42 +540,53 @@ const make = Effect.gen(function* () {
   })
 
   const decideUnlocked = Effect.fnUntraced(function* (
-    entryId: string,
+    entryIds: ReadonlyArray<string>,
     categoryId: string,
     options: { readonly learn: boolean; readonly origin: DecisionOrigin },
   ) {
     yield* assignable(categoryId)
-    const decided = yield* entry(entryId)
-    const keys = yield* write(entryId, categoryId, options.origin)
     // A decision a confirmed transfer or card payment shadows teaches
     // nothing: the movement is the person's own money moving.
-    const shadowed = (yield* findRelations(undefined)).some(
-      (relation) =>
-        relation.kind !== 'refund' &&
-        relation.status === 'confirmed' &&
-        (relation.outflowEntryId === entryId ||
-          relation.inflowEntryId === entryId),
+    const shadowed = new Set(
+      (yield* findRelations(undefined))
+        .filter(
+          (relation) =>
+            relation.kind !== 'refund' && relation.status === 'confirmed',
+        )
+        .flatMap((relation) => [
+          relation.outflowEntryId,
+          relation.inflowEntryId,
+        ]),
     )
-    if (options.learn && categoryId !== uncategorized && !shadowed)
-      yield* store.learn(decided, categoryId, options.origin)
-    yield* log.append([
-      {
-        type: categoryDecided,
-        streamId: entryId,
-        payload: { entryId, categoryId, keys },
-      },
-    ])
+    for (const entryId of new Set(entryIds)) {
+      const decided = yield* entry(entryId)
+      const keys = yield* write(entryId, categoryId, options.origin)
+      if (
+        options.learn &&
+        categoryId !== uncategorized &&
+        !shadowed.has(entryId)
+      )
+        yield* store.learn(decided, categoryId, options.origin)
+      yield* log.append([
+        {
+          type: categoryDecided,
+          streamId: entryId,
+          payload: { entryId, categoryId, keys },
+        },
+      ])
+    }
     yield* replaceInferences
   })
 
   /**
-   * The person's category for an entry, or `uncategorized` to leave it
-   * without one. The decision, what it teaches the store and the
-   * inferences it changes commit together.
+   * The person's category for entries, or `uncategorized` to leave them
+   * without one. The decisions, what they teach the store and the
+   * inferences they change commit together: an unknown entry or category
+   * writes none of them.
    */
-  const decide = Effect.fn('Categorizer.decide')(
+  const decideMany = Effect.fn('Categorizer.decideMany')(
     (
-      entryId: string,
+      entryIds: ReadonlyArray<string>,
       categoryId: string,
       options: {
         readonly learn?: boolean
@@ -584,13 +595,19 @@ const make = Effect.gen(function* () {
     ) =>
       serialized(
         sql.withTransaction(
-          decideUnlocked(entryId, categoryId, {
+          decideUnlocked(entryIds, categoryId, {
             learn: options.learn ?? true,
             origin: options.origin ?? 'transaction_list',
           }),
         ),
       ),
   )
+
+  const decide = (
+    entryId: string,
+    categoryId: string,
+    options?: { readonly learn?: boolean; readonly origin?: DecisionOrigin },
+  ) => decideMany([entryId], categoryId, options)
 
   /** Withdraws the person's decision about the entry; what it taught stays. */
   const undo = Effect.fn('Categorizer.undo')((entryId: string) =>
@@ -884,6 +901,7 @@ const make = Effect.gen(function* () {
       Effect.map(Option.map((state) => state.policyVersion)),
     ),
     decide,
+    decideMany,
     undo,
     confirm,
     correct,

@@ -113,6 +113,8 @@ const manual: Record<ManualEntryError['reason'], Status> = {
 const notes: Record<NotesError['reason'], Status> = {
   entry_not_found: NotFound,
   note_too_long: InvalidRequest,
+  payee_too_long: InvalidRequest,
+  no_merchant: Rejected,
 }
 
 const investments: Record<InvestmentsError['reason'], Status> = {

@@ -47,12 +47,17 @@ export const EntryOneOff = Schema.Struct({
   oneOff: Schema.Boolean,
 })
 
+export const EntryPayee = Schema.Struct({
+  entryId: Schema.String,
+  payee: Schema.NullOr(Schema.String),
+})
+
 const externalParams = { externalId: Schema.String }
 
 /**
  * What the person types in: transactions (facts from the `manual` source,
  * edited as new versions), balances they inform (checkpoints of the
- * balance proof), notes on entries and one-off marks.
+ * balance proof), notes on entries, one-off marks and payee names.
  */
 export class ManualApi extends HttpApiGroup.make('manual')
   .add(
@@ -113,6 +118,18 @@ export class ManualApi extends HttpApiGroup.make('manual')
        */
       payload: Schema.Struct({ oneOff: Schema.Boolean }),
       success: EntryOneOff,
+      error: EndpointErrors,
+    }),
+    HttpApiEndpoint.put('setPayee', '/entries/:entryId/payee', {
+      params: { entryId: Schema.String },
+      /**
+       * A readable name for the entry's merchant, shown for every movement
+       * of that merchant; null or blank clears it.
+       */
+      payload: Schema.Struct({
+        name: Schema.NullOr(Schema.String.check(Schema.isMaxLength(80))),
+      }),
+      success: EntryPayee,
       error: EndpointErrors,
     }),
   )

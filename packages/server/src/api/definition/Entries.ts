@@ -48,6 +48,8 @@ export const Entry = Schema.Struct({
   category: Schema.NullOr(EntryCategory),
   /** The person's note on the movement. */
   note: Schema.NullOr(Schema.String),
+  /** The person's readable name for the merchant; show it instead of the description. */
+  payee: Schema.NullOr(Schema.String),
   /** Marked by the person as one-off: counted in its month, left out of averages. */
   oneOff: Schema.Boolean,
   /** Set when the person typed the movement in: the id to edit or delete it with. */

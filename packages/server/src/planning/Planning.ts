@@ -293,7 +293,13 @@ const make = Effect.gen(function* () {
     changes: SettingsChanges,
   ) {
     const current = yield* settings
-    const next = { ...current, ...changes }
+    const next = {
+      monthlyIncomeTargetCents:
+        changes.monthlyIncomeTargetCents ?? current.monthlyIncomeTargetCents,
+      reserveMonths: changes.reserveMonths ?? current.reserveMonths,
+      keepReserveContributions:
+        changes.keepReserveContributions ?? current.keepReserveContributions,
+    }
     yield* sql.withTransaction(
       Effect.gen(function* () {
         yield* sql`
@@ -304,7 +310,7 @@ const make = Effect.gen(function* () {
             updated_at = ${yield* now}
           WHERE id = 1
         `
-        yield* changed('settings', { ...changes })
+        yield* changed('settings', next)
       }),
     )
     return yield* settings

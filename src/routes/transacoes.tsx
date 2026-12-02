@@ -888,7 +888,8 @@ function TransactionsPage() {
                           <TableCell className="w-full max-w-0 font-medium sm:w-auto sm:max-w-none">
                             <div className="flex min-w-0 items-center gap-2">
                               <span className="truncate">
-                                {displayDescription(entry.description)}
+                                {entry.payee ??
+                                  displayDescription(entry.description)}
                               </span>
                               {entry.status === 'pending' ? (
                                 <StatusBadge tone="warning">
@@ -921,6 +922,11 @@ function TransactionsPage() {
                                 {rowActions}
                               </span>
                             </div>
+                            {entry.payee ? (
+                              <p className="mt-0.5 truncate text-xs font-normal text-muted-foreground">
+                                {displayDescription(entry.description)}
+                              </p>
+                            ) : null}
                             {entry.note ? (
                               <p className="mt-0.5 truncate text-xs font-normal text-muted-foreground">
                                 {entry.note}
