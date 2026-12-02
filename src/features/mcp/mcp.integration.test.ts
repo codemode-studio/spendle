@@ -444,6 +444,31 @@ it('tells real income from money moving between the person’s accounts', async 
   })
 })
 
+it('keeps the person’s category under a transfer they pair, for when they reject it', async () => {
+  const from = await openChecking('Origem')
+  const to = await openChecking('Destino')
+  const outflow = await typed(from.id, '2026-09-12', -70_000, 'Envio')
+  const inflow = await typed(to.id, '2026-09-12', 70_000, 'Recebido')
+  await testApi.drain()
+  const token = await writer()
+  await callTool(token, 'fix_income_tag', { entryId: inflow, kind: 'income' })
+  const paired = await callTool(token, 'fix_income_tag', {
+    entryId: inflow,
+    kind: 'movement',
+    counterpartEntryId: outflow,
+  })
+  await api((client) =>
+    client.reconciliation.decide({
+      payload: { key: paired.value.paired, decision: 'rejected' },
+    }),
+  )
+  await testApi.drain()
+  expect((await entryOf(inflow)).category).toMatchObject({
+    categoryId: 'other_income',
+    origin: 'decision',
+  })
+})
+
 it('marks a card bill paid to a card Spendle does not track', async () => {
   const account = await openChecking('Pagadora')
   const bill = await typed(account.id, '2026-09-10', -120_000, 'Fatura')

@@ -135,7 +135,8 @@ const pair = (client: ApiClient, entryId: string, counterpartEntryId: string) =>
     const { key } = yield* client.reconciliation.link({
       payload: { outflowEntryId: outflow.id, inflowEntryId: inflow.id },
     })
-    return { paired: key }
+    // A refund pairs a credit with a purchase on the same account.
+    return { paired: key, refund: outflow.accountId === inflow.accountId }
   })
 
 /**
@@ -686,8 +687,9 @@ export function spendleMcpServer(
           if (kind === 'movement' && counterpartEntryId !== undefined) {
             const paired = yield* pair(client, entryId, counterpartEntryId)
             // A refund link ranks below the person's category, so an earlier
-            // income decision would keep counting it as income.
-            if (!(paired instanceof Refusal))
+            // income decision would keep counting it as income. A transfer
+            // outranks it and keeps it for when the pair is rejected.
+            if (!(paired instanceof Refusal) && paired.refund)
               yield* client.categoryDecisions
                 .undo({ params: { entryId } })
                 .pipe(Effect.catchTag('NotFound', () => Effect.void))
