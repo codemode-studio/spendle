@@ -683,8 +683,16 @@ export function spendleMcpServer(
             return new Refusal(
               'This is an outflow. Use update_transaction or mark_transfer for outflows.',
             )
-          if (kind === 'movement' && counterpartEntryId !== undefined)
-            return yield* pair(client, entryId, counterpartEntryId)
+          if (kind === 'movement' && counterpartEntryId !== undefined) {
+            const paired = yield* pair(client, entryId, counterpartEntryId)
+            // A refund link ranks below the person's category, so an earlier
+            // income decision would keep counting it as income.
+            if (!(paired instanceof Refusal))
+              yield* client.categoryDecisions
+                .undo({ params: { entryId } })
+                .pipe(Effect.catchTag('NotFound', () => Effect.void))
+            return paired
+          }
           const chosen =
             categoryId ?? (kind === 'income' ? 'other_income' : 'uncategorized')
           const categories = yield* client.categories.list({ query: {} })
@@ -699,14 +707,22 @@ export function spendleMcpServer(
                 ? `${chosen} is not an income category: pick one with bucket \`income\` from list_categories.`
                 : `${chosen} is an income category: pick one outside income, or none, for a movement.`,
             )
+          const relations = (yield* client.reconciliation.relations({
+            query: { accountId: entry.accountId },
+          })).filter((relation) => relation.inflowEntryId === entryId)
+          if (
+            kind === 'movement' &&
+            relations.some(
+              (relation) =>
+                relation.status === 'confirmed' && relation.kind !== 'refund',
+            )
+          )
+            return new Refusal(
+              'It is already paired as a transfer or bill payment, so it is not income. Nothing changed.',
+            )
           if (kind === 'income') {
-            const relations = yield* client.reconciliation.relations({
-              query: { accountId: entry.accountId },
-            })
             yield* Effect.forEach(
-              relations.filter(
-                (relation) => relation.inflowEntryId === entryId,
-              ),
+              relations,
               (relation) =>
                 client.reconciliation.decide({
                   payload: { key: relation.key, decision: 'rejected' },
@@ -924,7 +940,16 @@ export function spendleMcpServer(
               description: 'The expected amount in centavos, positive.',
             }),
           ),
-          nextDate: Schema.optional(day('The next expected date.')),
+          nextDate: Schema.optional(
+            day('The next expected date.').check(
+              Schema.makeFilter(
+                (date: string) =>
+                  !Number.isNaN(Date.parse(date)) &&
+                  new Date(date).toISOString().startsWith(date),
+                { description: 'a date that exists' },
+              ),
+            ),
+          ),
         }),
       },
       (client, { recurrenceId, active, amountCents, nextDate }) =>
@@ -946,12 +971,6 @@ export function spendleMcpServer(
             return new Refusal(
               `Unknown recurrenceId ${recurrenceId}: pick one from list_recurrences.`,
             )
-          const setActive = (value: boolean) =>
-            client.recurrences.active({
-              params: { recurrenceId },
-              payload: { active: value },
-            })
-          if (active === true) yield* setActive(true)
           if (amountCents !== undefined || nextDate !== undefined)
             yield* client.recurrences.update({
               params: { recurrenceId },
@@ -973,7 +992,11 @@ export function spendleMcpServer(
                 nextDate: nextDate ?? recurrence.nextDate,
               },
             })
-          if (active === false) yield* setActive(false)
+          if (active !== undefined)
+            yield* client.recurrences.active({
+              params: { recurrenceId },
+              payload: { active },
+            })
           return (yield* find).recurrence ?? null
         }),
     )

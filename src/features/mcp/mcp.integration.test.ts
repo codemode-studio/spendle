@@ -405,27 +405,42 @@ it('tells real income from money moving between the person’s accounts', async 
   })
   await testApi.drain()
   const pairedEntry = await entryOf(arrival)
+  const alreadyPaired = await tag({
+    entryId: arrival,
+    kind: 'movement',
+    categoryId: 'investment',
+  })
   const unpaired = await tag({ entryId: arrival, kind: 'income' })
   const anOutflow = await tag({ entryId: outflow, kind: 'income' })
+  const purchase = await typed(checking.id, '2026-09-02', -20_000, 'Loja')
+  await testApi.drain()
+  await tag({ entryId: refund, kind: 'income' })
+  await tag({ entryId: refund, kind: 'movement', counterpartEntryId: purchase })
+  await testApi.drain()
+  const refunded = await entryOf(refund)
 
   expect({
     income: income.value?.category,
     notIncome: notIncome.error,
     movement: movement.value?.category?.categoryId,
     paired: [paired.value?.paired !== undefined, pairedEntry.category],
+    alreadyPaired: alreadyPaired.error,
     unpaired: unpaired.value?.category,
     anOutflow: anOutflow.error,
+    refunded: refunded.category?.origin,
   }).toMatchObject({
     income: { categoryId: 'other_income', origin: 'decision' },
     notIncome: expect.stringContaining('not an income category'),
     movement: 'uncategorized',
     paired: [true, { excludedFromSpending: true }],
+    alreadyPaired: expect.stringContaining('already paired'),
     unpaired: {
       categoryId: 'other_income',
       origin: 'decision',
       excludedFromSpending: false,
     },
     anOutflow: expect.stringContaining('outflow'),
+    refunded: 'refund',
   })
 })
 
@@ -587,12 +602,14 @@ it('edits, pauses and resumes a recurrence', async () => {
     recurrenceId: 'nope',
     active: false,
   })
+  const impossible = await update({ nextDate: '2026-02-31' })
 
   expect({
     edited: edited.value,
     paused: paused.value?.active,
     resumed: resumed.value?.active,
     unknown: unknown.error,
+    impossible: impossible.error,
   }).toMatchObject({
     edited: {
       name: 'Academia',
@@ -603,5 +620,6 @@ it('edits, pauses and resumes a recurrence', async () => {
     paused: false,
     resumed: true,
     unknown: expect.stringContaining('Unknown recurrenceId'),
+    impossible: expect.any(String),
   })
 })

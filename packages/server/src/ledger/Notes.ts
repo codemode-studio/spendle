@@ -8,10 +8,7 @@ import * as Schema from 'effect/Schema'
 import * as SqlClient from 'effect/sql/SqlClient'
 import * as SqlSchema from 'effect/sql/SqlSchema'
 
-import {
-  isValidKnowledgePattern,
-  merchantSignature,
-} from '../categories/Patterns.ts'
+import { merchantSignature } from '../categories/Patterns.ts'
 import { addEndpoints, covering, holders } from './Followed.ts'
 
 /** A note is free text the person writes; blank clears it. */
@@ -190,7 +187,7 @@ const make = Effect.gen(function* () {
     if (Option.isNone(found))
       return yield* new NotesError({ reason: 'entry_not_found', entryId })
     const signature = merchantSignature(found.value.description)
-    if (!isValidKnowledgePattern(signature))
+    if (signature === '')
       return yield* new NotesError({ reason: 'no_merchant', entryId })
     if (text === '')
       yield* sql`DELETE FROM payee_names WHERE signature = ${signature}`

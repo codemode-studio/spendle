@@ -410,6 +410,7 @@ describe('manual entries API', () => {
         )
         yield* typed('2026-10-03', 'PIX ENVIADO 03/10 JOAO P SILVA')
         yield* typed('2026-10-04', 'Padaria Real')
+        const short = yield* typed('2026-10-05', 'COMPRA C6')
         const payees = () =>
           client.entries
             .list({ query: { accountId: account.id } })
@@ -422,6 +423,10 @@ describe('manual entries API', () => {
           params: { entryId: first.entryId! },
           payload: { name: '  Diarista João  ' },
         })
+        const shortName = yield* client.manual.setPayee({
+          params: { entryId: short.entryId! },
+          payload: { name: 'Banco C6' },
+        })
         const shown = yield* payees()
         yield* client.manual.setPayee({
           params: { entryId: first.entryId! },
@@ -433,7 +438,7 @@ describe('manual entries API', () => {
           .pipe(Effect.flip)
         assert.deepStrictEqual(
           {
-            named: named.payee,
+            named: [named.payee, shortName.payee],
             shown,
             cleared: cleared.map(([, payee]) => payee),
             missing: [
@@ -442,13 +447,14 @@ describe('manual entries API', () => {
             ],
           },
           {
-            named: 'Diarista João',
+            named: ['Diarista João', 'Banco C6'],
             shown: [
+              ['COMPRA C6', 'Banco C6'],
               ['Padaria Real', null],
               ['PIX ENVIADO 03/10 JOAO P SILVA', 'Diarista João'],
               ['PIX ENVIADO 03/09 JOAO P SILVA', 'Diarista João'],
             ],
-            cleared: [null, null, null],
+            cleared: ['Banco C6', null, null, null],
             missing: ['NotFound', 'entry_not_found'],
           },
         )
